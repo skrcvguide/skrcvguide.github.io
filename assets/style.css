@@ -241,3 +241,9 @@ details p{margin:0 0 18px;color:var(--muted)}
 .pkg-card{left:-6%;width:58%;z-index:2}
 .badge{z-index:3}
 @media (max-width:900px){.pkg-card{left:0;width:62%}}
+/* v11: payment summary in form */
+.pay-sum{display:grid;grid-template-columns:1fr 1fr;gap:12px;border:1.5px dashed var(--yel2);background:#fffbe6;border-radius:14px;padding:14px 16px;margin:6px 0 10px}
+.pay-sum small{display:block;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.pay-sum b{font-size:18px;color:var(--navy)}
+.pay-sum s{font-weight:400;color:var(--muted);font-size:14px}
+@media (max-width:600px){.pay-sum{grid-template-columns:1fr}}

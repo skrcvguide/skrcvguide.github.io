@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=10">
+<link rel="stylesheet" href="assets/style.css?v=11">
 </head>
 <body>
 
@@ -133,7 +133,7 @@
     <h2 class="h2">How it works</h2>
     <ol class="steps">
       <li><span>1</span><h4>Request a slot</h4><p>Pick a service and time, and fill in the form. You instantly get a <b>Booking ID</b> (e.g. #1011) on screen and by email.</p></li>
-      <li><span>2</span><h4>Pay &amp; upload the receipt</h4><p>Send the fee by <b>bKash</b> or bank transfer, then upload a <b>screenshot or receipt</b> of the transfer and click <b>Request Payment Verification</b>.</p></li>
+      <li><span>2</span><h4>Pay &amp; upload the receipt</h4><p>Send the fee by <b>bKash</b>, <b>Nagad</b> or bank transfer, then upload a <b>screenshot or receipt</b> of the transfer and click <b>Request Payment Verification</b>.</p></li>
       <li><span>3</span><h4>Get confirmed on WhatsApp</h4><p>Our team verifies the payment and confirms your booking on WhatsApp.</p></li>
       <li><span>4</span><h4>Join the live session</h4><p>You'll receive a Google Meet link. Bring your current CV or details.</p></li>
     </ol>
@@ -247,9 +247,12 @@
       </fieldset>
 
       <fieldset>
-        <legend><span class="num">5</span> Payment <em>(after you submit)</em></legend>
-        <p class="small"><b>Don't pay yet.</b> After you submit, the next screen shows these payment details (bKash or bank) and a form to upload a screenshot or receipt of your transfer.</p>
-        <div class="bank" data-bank></div>
+        <legend><span class="num">5</span> Payment</legend>
+        <div class="pay-sum">
+          <div><small>Total amount</small><b id="payTotal">Choose a service</b></div>
+          <div><small>Payment methods</small><b>bKash / Nagad / Bank transfer</b></div>
+        </div>
+        <p class="small">Click <b>Make Payment</b> to get your Booking ID and the payment details.</p>
       </fieldset>
 
       <label class="agree"><input type="checkbox" name="agree" required>
@@ -263,7 +266,7 @@
 
       <div class="summary" id="summary"></div>
       <div class="err" id="formErr" role="alert"></div>
-      <button class="btn btn-lg" type="submit" id="submitBtn">Submit booking request</button>
+      <button class="btn btn-lg" type="submit" id="submitBtn">Make Payment</button>
       <p class="already">Already requested a slot? <a href="#verify" id="openVerify">Upload your payment receipt</a></p>
     </form>
 
@@ -273,7 +276,7 @@
       <p>Your Booking ID</p>
       <div class="bid" id="bid">#—</div>
       <p class="small" id="successText"></p>
-      <h4>Step 1 · Pay <span id="payAmount">1499 BDT</span> by bKash or bank transfer</h4>
+      <h4>Step 1 · Pay <span id="payAmount">1499 BDT</span> by bKash, Nagad or bank transfer</h4>
       <div class="bank" data-bank></div>
     </div>
 
@@ -308,7 +311,7 @@
     <details><summary>Which time zone are the appointments in?</summary><p>All appointment times are Bangladesh Standard Time (UTC+6). If you are abroad, convert from BST when choosing.</p></details>
     <details><summary>What's the difference between Batch and Individual?</summary><p>Batch is a 1.5-hour small-group session on Sunday nights (5:00 PM or 6:30 PM BST) where several students work on their CV or SOP together. Individual is a 1-hour session, any day within booking hours, focused only on you and your goals.</p></details>
     <details><summary>How does the CV + SOP + Email package work?</summary><p>You get three 1-hour individual sessions for 2999 BDT instead of 4500 BDT: one for your CV, one for your SOP, and one for the email you send to professors or supervisors. You pick a date and time for each of the three sessions when you book, and pay once.</p></details>
-    <details><summary>How can I pay?</summary><p>By bKash (Send Money to 01785307680) or by bank transfer to our BRAC Bank account. After paying, upload a screenshot of the transfer with your Booking ID.</p></details>
+    <details><summary>How can I pay?</summary><p>By bKash, Nagad (Send Money) or bank transfer. Click <b>Make Payment</b> on the booking form and the payment details will appear. After paying, upload a screenshot of the transfer.</p></details>
     <details><summary>What should I prepare?</summary><p>For CV: your current CV (if any), academic results, publications, experience, achievements and a professional photo. Having a free Overleaf account helps. For SOP: the program or scholarship you're applying to and any draft you have.</p></details>
     <details><summary>How do I join the session?</summary><p>After confirmation, you'll receive a Google Meet link. Join from a laptop if possible so you can edit along.</p></details>
     <details><summary>Can I reschedule?</summary><p>Message us on WhatsApp with your Booking ID before the session and we'll try to find another slot.</p></details>
@@ -323,7 +326,7 @@
 </footer>
 
 <div class="toast" id="toast">Copied</div>
-<script src="assets/config.js?v=10"></script>
-<script src="assets/app.js?v=10"></script>
+<script src="assets/config.js?v=11"></script>
+<script src="assets/app.js?v=11"></script>
 </body>
 </html>

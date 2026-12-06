@@ -3,8 +3,11 @@ window.SITE_CONFIG = {
   // Google Apps Script web-app URL (Deploy → Web app → copy the URL ending in /exec)
   BOOKING_ENDPOINT: 'https://script.google.com/macros/s/AKfycbxCxZkC7HEpHho0dny-kYbUyVl9HsOeoW3FNVStUkmqYrAsoi3uLv4tix7WfmbTmaQ/exec',
 
-  // bKash payment (shown first). Leave number empty to hide.
-  BKASH: { number: '01785307680', type: 'Send Money' },
+  // Mobile payments (shown first on the payment page). Remove a line to hide it.
+  MOBILE_PAY: [
+    { name: 'bKash', number: '01785307680', type: 'Send Money', color: '#e2136e' },
+    { name: 'Nagad', number: '01785307680', type: 'Send Money', color: '#f6921e' }
+  ],
 
   // Bank payment details — each line gets its own Copy button.
   BANK: [

@@ -19,15 +19,18 @@
   /* ---------- bank details with per-line copy ---------- */
   function renderBank() {
     const rows = C.BANK.filter(r => r.value && r.value.trim());
-    const bk = C.BKASH && C.BKASH.number;
+    const mob = (C.MOBILE_PAY || []).filter(m => m.number);
     const row = (label, value, cls = '') => `<div class="bank-row ${cls}"><div><small>${esc(label)}</small><b>${esc(value)}</b></div>
         <button type="button" class="copy" data-copy="${esc(value)}" aria-label="Copy ${esc(label)}">Copy</button></div>`;
     $$('[data-bank]').forEach(box => {
-      if (!rows.length && !bk) { box.innerHTML = '<div class="bank-missing">Payment details will be shared on WhatsApp.</div>'; return; }
+      if (!rows.length && !mob.length) { box.innerHTML = '<div class="bank-missing">Payment details will be shared on WhatsApp.</div>'; return; }
       let h = '';
-      if (bk) h += `<div class="pay-h"><span class="logo-bk">bKash</span> Option 1 · bKash (${esc(C.BKASH.type)})</div>`
-        + row('bKash number · ' + C.BKASH.type, bk, 'bkash');
-      if (rows.length) h += `<div class="pay-h"><span class="logo-bank">BANK</span> ${bk ? 'Option 2 · ' : ''}Bank transfer</div>`
+      let n = 0;
+      mob.forEach(m => {
+        h += `<div class="pay-h"><span class="logo-bk" style="background:${esc(m.color || '#e2136e')}">${esc(m.name)}</span> Option ${++n} · ${esc(m.name)} (${esc(m.type)})</div>`
+          + row(`${m.name} number · ${m.type}`, m.number, 'bkash');
+      });
+      if (rows.length) h += `<div class="pay-h"><span class="logo-bank">BANK</span> ${n ? `Option ${++n} · ` : ''}Bank transfer</div>`
         + rows.map(r => row(r.label, r.value)).join('');
       box.innerHTML = h;
     });
@@ -163,6 +166,8 @@
   const chosen = () => pickers.map(p => ({ date: p.date.value, time: p.time }));
   function updateSummary() {
     const svc = service(), s = $('#summary'), c = chosen();
+    const tot = $('#payTotal');
+    if (tot) tot.innerHTML = svc ? `${C.SERVICES[svc].fee} BDT${C.SERVICES[svc].oldFee ? ` <s>${C.SERVICES[svc].oldFee}</s>` : ''}` : 'Choose a service';
     if (!svc || c.some(x => !x.date || !x.time)) { s.style.display = 'none'; return; }
     const S = C.SERVICES[svc];
     const when = x => `<b>${longDate(x.date)}</b> at <b>${fmt12(toMin(x.time))} BST</b>`;
@@ -239,7 +244,7 @@
     } catch (ex) {
       err.textContent = ex.message || 'Network error. Please try again.';
     } finally {
-      btn.disabled = false; btn.textContent = 'Submit booking request';
+      btn.disabled = false; btn.textContent = 'Make Payment';
     }
   });
 

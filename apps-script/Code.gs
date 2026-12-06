@@ -44,6 +44,7 @@ function svcByName_(n) {
 // The package books three sessions; each gets its own row with the same Booking ID.
 const COMBO_SESSIONS = ['CV', 'SOP', 'Professor email'];
 const BKASH_NUMBER = '01785307680';
+const NAGAD_NUMBER = '01785307680';
 
 // Booking windows in Bangladesh Standard Time (UTC+6). 0 = Sunday … 6 = Saturday.
 const WINDOWS = {
@@ -218,7 +219,7 @@ function receipt_(id, d, svc, slots) {
       <p>Your Booking ID is <b>#${id}</b>.</p>
       <p><b>Next steps:</b></p>
       <ol>
-        <li>Pay <b>${svc.fee} BDT</b> by bKash (Send Money to <b>${BKASH_NUMBER}</b>) or by bank transfer (bank details are on the website).</li>
+        <li>Pay <b>${svc.fee} BDT</b> by bKash (Send Money to <b>${BKASH_NUMBER}</b>), Nagad (Send Money to <b>${NAGAD_NUMBER}</b>) or bank transfer (bank details are on the website).</li>
         <li>Upload a screenshot or receipt of the transfer and click <b>Request Payment Verification</b>:<br>
           <a href="${SITE_URL}#verify">${SITE_URL}#verify</a> (use Booking ID <b>${id}</b> and this email address).</li>
       </ol>
