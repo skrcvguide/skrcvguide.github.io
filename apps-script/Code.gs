@@ -37,8 +37,12 @@ const SERVICES = {
 // Names used by earlier bookings.
 const LEGACY_NAMES = { 'Batch Session': 'batch', 'Individual Session': 'individual' };
 function svcByName_(n) {
-  return Object.values(SERVICES).find(x => x.name === n) || SERVICES[LEGACY_NAMES[n]] || SERVICES.individual;
+  return Object.values(SERVICES).find(x => x.name === n)
+    || Object.values(SERVICES).find(x => String(n).indexOf(x.name) === 0)   // "CV + SOP + Email Package · Session 2 (SOP)"
+    || SERVICES[LEGACY_NAMES[n]] || SERVICES.individual;
 }
+// The package books three sessions; each gets its own row with the same Booking ID.
+const COMBO_SESSIONS = ['CV', 'SOP', 'Professor email'];
 const BKASH_NUMBER = '01785307680';
 
 // Booking windows in Bangladesh Standard Time (UTC+6). 0 = Sunday … 6 = Saturday.
@@ -106,7 +110,25 @@ function doPost(e) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return json_({ ok: false, error: 'Invalid email.' });
   const svc = SERVICES[d.service];
   if (!svc) return json_({ ok: false, error: 'Unknown service.' });
-  if (!validSlot_(d.date, d.time, svc.minutes, svc.batch)) return json_({ ok: false, error: 'That time is outside booking hours.' });
+
+  // list of {date, time} this request wants
+  let slots = [{ date: String(d.date), time: String(d.time) }];
+  if (d.service === 'combo') {
+    if (!Array.isArray(d.sessions) || d.sessions.length !== COMBO_SESSIONS.length)
+      return json_({ ok: false, error: 'Please choose a date and time for all 3 sessions.' });
+    slots = d.sessions.map(x => ({ date: String(x && x.date || ''), time: String(x && x.time || '') }));
+  }
+  const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  for (let i = 0; i < slots.length; i++) {
+    if (!validSlot_(slots[i].date, slots[i].time, svc.minutes, svc.batch))
+      return json_({ ok: false, error: (slots.length > 1 ? 'Session ' + (i + 1) + ': ' : '') + 'That time is outside booking hours.' });
+    if (i && slots[i].date + ' ' + slots[i].time <= slots[i - 1].date + ' ' + slots[i - 1].time)
+      return json_({ ok: false, error: 'Please choose the sessions in order: CV first, then SOP, then Professor email.' });
+    for (let j = 0; j < i; j++) {
+      if (slots[j].date === slots[i].date && Math.abs(mins(slots[j].time) - mins(slots[i].time)) < svc.minutes)
+        return json_({ ok: false, error: 'Two of your sessions overlap. Please choose different times.' });
+    }
+  }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -116,16 +138,15 @@ function doPost(e) {
     const last = sh.getLastRow();
     if (last > 1) {
       const rows = sh.getRange(2, 1, last - 1, HEADERS.length).getDisplayValues();
-      const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
-      const start = mins(d.time), end = start + svc.minutes;
-      const clash = rows.some(r => {
-        if (r[13] !== d.date || /cancel|reject/i.test(r[18]) || !/^\d{2}:\d{2}$/.test(r[14])) return false;
+      const clashAt = slots.findIndex(sl => rows.some(r => {
+        if (r[13] !== sl.date || /cancel|reject/i.test(r[18]) || !/^\d{2}:\d{2}$/.test(r[14])) return false;
         const other = svcByName_(r[11]);
+        const start = mins(sl.time), end = start + svc.minutes;
         const s2 = mins(r[14]), e2 = s2 + other.minutes;
         if (svc.batch && other.name === svc.name && s2 === start) return false; // same batch, join it
         return start < e2 && s2 < end;
-      });
-      if (clash) return json_({ ok: false, error: 'Sorry, this slot was just requested by someone else. Please pick another time.' });
+      }));
+      if (clashAt >= 0) return json_({ ok: false, error: (slots.length > 1 ? 'Session ' + (clashAt + 1) + ': ' : '') + 'Sorry, this slot was just requested by someone else. Please pick another time.' });
     }
     const props = PropertiesService.getScriptProperties();
     const prev = Number(props.getProperty('lastBookingId') || (FIRST_ID - ID_STEP));
@@ -134,17 +155,21 @@ function doPost(e) {
 
     const now = Utilities.formatDate(new Date(), 'Asia/Dhaka', 'yyyy-MM-dd HH:mm');
     const clean = v => String(v || '').replace(/^[=+\-@]/, "'$&").slice(0, 1000); // block formula injection
-    const row = [
+    const rows = slots.map((sl, i) => [
       id, now, clean(d.name), clean(d.email), clean(d.whatsapp), clean(d.address),
       clean(d.university), clean(d.department), clean(d.academicStatus), clean(d.studyYear), clean(d.occupation),
-      svc.name, clean(d.addMore), d.date, d.time, svc.duration, svc.fee + ' BDT',
+      slots.length > 1 ? `${svc.name} · Session ${i + 1} (${COMBO_SESSIONS[i]})` : svc.name,
+      clean(d.addMore), sl.date, sl.time,
+      slots.length > 1 ? '1 hour (session ' + (i + 1) + ' of 3)' : svc.duration,
+      i === 0 ? svc.fee + ' BDT' : `Included in #${id}`,
       'Pending', 'Requested', '', ''
-    ];
-    sh.appendRow(row);
-    sh.getRange(sh.getLastRow(), 14, 1, 2).setNumberFormat('@'); // keep date/time as text
+    ]);
+    const startRow = sh.getLastRow() + 1;
+    sh.getRange(startRow, 14, rows.length, 2).setNumberFormat('@');   // keep date/time as text
+    sh.getRange(startRow, 1, rows.length, HEADERS.length).setValues(rows);
 
-    notifyOwner_(id, row);
-    if (SEND_STUDENT_RECEIPT) receipt_(id, d, svc);
+    notifyOwner_(id, rows);
+    if (SEND_STUDENT_RECEIPT) receipt_(id, d, svc, slots);
     return json_({ ok: true, bookingId: id });
   } finally {
     lock.releaseLock();
@@ -164,25 +189,32 @@ function validSlot_(date, time, minutes, isBatch) {
   return wins.some(([a, b]) => start >= a && start + minutes <= b);
 }
 
-function notifyOwner_(id, row) {
+function notifyOwner_(id, rows) {
+  const row = rows[0];
   const to = NOTIFY_EMAIL || Session.getEffectiveUser().getEmail();
   const lines = HEADERS.map((h, i) => `<tr><td style="padding:4px 10px;color:#555">${h}</td><td style="padding:4px 10px"><b>${esc_(row[i])}</b></td></tr>`).join('');
+  const extra = rows.length > 1
+    ? '<p><b>Package sessions:</b><br>' + rows.map(r => `${esc_(r[11])}: ${esc_(r[13])} ${esc_(r[14])}`).join('<br>') + '</p>'
+    : '';
   MailApp.sendEmail({
     to: to,
-    subject: `New booking #${id} — ${row[2]} — ${row[13]} ${row[14]}`,
-    htmlBody: `<p>A new consultation request arrived.</p><table style="border-collapse:collapse;font-family:sans-serif;font-size:14px">${lines}</table>
+    subject: `New booking #${id} — ${row[2]} — ${row[11]} — ${row[13]} ${row[14]}`,
+    htmlBody: `<p>A new consultation request arrived.</p>${extra}<table style="border-collapse:collapse;font-family:sans-serif;font-size:14px">${lines}</table>
       <p>Verify the payment, then confirm on WhatsApp: ${esc_(row[4])}</p>`,
     replyTo: row[3]
   });
 }
 
-function receipt_(id, d, svc) {
+function receipt_(id, d, svc, slots) {
+  const when = slots.length > 1
+    ? '<ul>' + slots.map((sl, i) => `<li>Session ${i + 1} · ${COMBO_SESSIONS[i]}: <b>${esc_(sl.date)} at ${esc_(sl.time)}</b></li>`).join('') + '</ul><p>(All times are Bangladesh time.)</p>'
+    : `<p>Date and time: <b>${esc_(slots[0].date)} at ${esc_(slots[0].time)}</b> (Bangladesh time).</p>`;
   MailApp.sendEmail({
     to: d.email,
     subject: `Booking request received — #${id} (SKR CV Guide)`,
     htmlBody: `<p>Hi ${esc_(d.name)},</p>
-      <p>Thanks! We received your request for the <b>${svc.name}</b> (${svc.duration}) on <b>${esc_(d.date)} at ${esc_(d.time)}</b> (Bangladesh time).</p>
-      ${d.service === 'combo' ? '<p>This is the time for session 1 (CV). We will schedule the SOP and Email sessions with you on WhatsApp.</p>' : ''}
+      <p>Thanks! We received your request for the <b>${svc.name}</b> (${svc.duration}).</p>
+      ${when}
       <p>Your Booking ID is <b>#${id}</b>.</p>
       <p><b>Next steps:</b></p>
       <ol>
@@ -190,7 +222,7 @@ function receipt_(id, d, svc) {
         <li>Upload a screenshot or receipt of the transfer and click <b>Request Payment Verification</b>:<br>
           <a href="${SITE_URL}#verify">${SITE_URL}#verify</a> (use Booking ID <b>${id}</b> and this email address).</li>
       </ol>
-      <p>Once your payment is verified, our team will confirm your slot on WhatsApp (${esc_(d.whatsapp)}).</p>
+      <p>Once your payment is verified, our team will confirm your booking on WhatsApp (${esc_(d.whatsapp)}).</p>
       <p>— SKR CV Guide</p>`
   });
 }
@@ -226,16 +258,16 @@ function handleReceipt_(d) {
     const last = sh.getLastRow();
     if (last < 2) return json_({ ok: false, error: 'Booking not found. Please check your Booking ID.' });
     const rows = sh.getRange(2, 1, last - 1, HEADERS.length).getDisplayValues();
-    const i = rows.findIndex(r => String(r[0]) === id && String(r[3]).trim().toLowerCase() === email);
-    if (i < 0) return json_({ ok: false, error: 'We could not find a booking with this Booking ID and email. Please check both.' });
-    const r = rows[i], rowNo = i + 2;
+    const match = rows.map((r, k) => k).filter(k => String(rows[k][0]) === id && String(rows[k][3]).trim().toLowerCase() === email);
+    if (!match.length) return json_({ ok: false, error: 'We could not find a booking with this Booking ID and email. Please check both.' });
+    const i = match[0], r = rows[i], rowNo = i + 2;
 
     const stamp = Utilities.formatDate(new Date(), 'Asia/Dhaka', 'yyyy-MM-dd HH-mm');
     const blob = Utilities.newBlob(bytes, d.mimeType, `#${id} - ${r[2]} - ${stamp}.${ext}`);
     const file = getReceiptFolder_().createFile(blob);
     const url = file.getUrl();
 
-    sh.getRange(rowNo, 18).setValue('Verification requested');            // R Payment Status
+    match.forEach(k => sh.getRange(k + 2, 18).setValue('Verification requested'));   // R Payment Status (all package rows)
     const notes = sh.getRange(rowNo, 21).getValue();                       // U Admin Notes
     sh.getRange(rowNo, 21).setValue((notes ? notes + '\n' : '') + `Receipt (${stamp}): ${url}`);
 

@@ -43,11 +43,12 @@
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800); }
   function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-  /* ---------- date + slots ---------- */
-  const dateIn = $('#date');
+  /* ---------- date + slots (one picker, or three for the package) ---------- */
   const tomorrow = bstNow(); tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const maxD = bstNow(); maxD.setUTCDate(maxD.getUTCDate() + C.BOOK_AHEAD_DAYS);
-  dateIn.min = ymd(tomorrow); dateIn.max = ymd(maxD);
+  const MIN_D = ymd(tomorrow), MAX_D = ymd(maxD);
+  const COMBO_SESSIONS = ['CV', 'SOP', 'Professor email'];
+  let pickers = [];
 
   // topic (cv / sop / combo) + format (batch / individual) → service key
   function service() {
@@ -57,61 +58,97 @@
     if (!f) return null;
     return t.value === 'cv' ? f.value : (f.value === 'batch' ? 'sopBatch' : 'sopIndividual');
   }
-  function svcByName(n) { return Object.values(C.SERVICES).find(x => x.name === n) || C.SERVICES[(C.LEGACY_NAMES || {})[n]] || null; }
+  function svcByName(n) {
+    return Object.values(C.SERVICES).find(x => x.name === n)
+      || Object.values(C.SERVICES).find(x => String(n).startsWith(x.name))
+      || C.SERVICES[(C.LEGACY_NAMES || {})[n]] || null;
+  }
   function minutesOf(n) { const s = svcByName(n); return s ? s.minutes : 60; }
+
+  function makePicker(i, label) {
+    const w = document.createElement('div');
+    w.className = 'picker';
+    w.innerHTML = `${label ? `<h4 class="pk-h"><span>Session ${i + 1}</span>${esc(label)}</h4>` : ''}
+      <div class="row2">
+        <label>Appointment date <span class="req">*</span><input type="date" class="pk-date" min="${MIN_D}" max="${MAX_D}"></label>
+        <div class="hint pk-hint">Choose a service and date to see open times.</div>
+      </div>
+      <div class="slots pk-slots" role="radiogroup" aria-label="Available start times"></div>`;
+    const p = { w, date: $('.pk-date', w), hint: $('.pk-hint', w), slots: $('.pk-slots', w), time: '' };
+    p.date.addEventListener('change', () => { p.time = ''; p.date.classList.remove('invalid'); renderSlots(); });
+    p.slots.addEventListener('click', e => {
+      const b = e.target.closest('.slot'); if (!b || b.disabled) return;
+      p.time = b.dataset.t; p.slots.classList.remove('invalid'); renderSlots();
+    });
+    return p;
+  }
+  function buildPickers() {
+    const combo = service() === 'combo', want = combo ? COMBO_SESSIONS.length : 1;
+    const box = $('#pickers');
+    if (pickers.length === want && box.dataset.combo === String(combo)) return;
+    const keep = pickers[0] ? { d: pickers[0].date.value, t: pickers[0].time } : null;
+    box.innerHTML = ''; box.dataset.combo = String(combo);
+    pickers = [];
+    for (let i = 0; i < want; i++) {
+      const p = makePicker(i, combo ? COMBO_SESSIONS[i] : '');
+      box.appendChild(p.w); pickers.push(p);
+    }
+    if (keep) { pickers[0].date.value = keep.d; pickers[0].time = keep.t; }
+    $('#comboTimes').hidden = !combo;
+  }
   function syncPickers() {
     const t = $('input[name=topic]:checked'), combo = t && t.value === 'combo';
     $('#formatPick').hidden = !!combo; $('#comboNote').hidden = !combo;
+    buildPickers();
   }
 
-  function renderSlots() {
-    const box = $('#slots'), hint = $('#dayHint'), svc = service(), d = dateIn.value;
-    $('#time').value = '';
+  function renderPicker(p, idx) {
+    const box = p.slots, hint = p.hint, svc = service(), d = p.date.value;
     box.innerHTML = '';
-    if (!svc || !d) { hint.textContent = !svc ? ($('input[name=topic]:checked') ? 'Choose Batch or Individual first.' : 'Choose a service first.') : 'Choose a date to see open times.'; updateSummary(); return; }
-    if (d < dateIn.min || d > dateIn.max) { hint.textContent = 'Please choose a date between tomorrow and the next ' + C.BOOK_AHEAD_DAYS + ' days.'; updateSummary(); return; }
+    if (!svc || !d) { p.time = ''; hint.textContent = !svc ? ($('input[name=topic]:checked') ? 'Choose Batch or Individual first.' : 'Choose a service first.') : 'Choose a date to see open times.'; return; }
+    if (d < MIN_D || d > MAX_D) { p.time = ''; hint.textContent = 'Please choose a date between tomorrow and the next ' + C.BOOK_AHEAD_DAYS + ' days.'; return; }
     const dow = parseYmd(d).getUTCDay(), weekend = dow === 0 || dow === 6;
-    const isBatch = C.SERVICES[svc].batch, myName = C.SERVICES[svc].name;
+    const S = C.SERVICES[svc], isBatch = S.batch, myName = S.name;
     if (isBatch && !C.BATCH.days.includes(dow)) {
-      hint.textContent = `${longDate(d)} · Batch sessions run on Sunday nights only (5 PM – 8 PM). Please pick a Sunday.`;
-      updateSummary(); return;
+      p.time = ''; hint.textContent = `${longDate(d)} · Batch sessions run on Sunday nights only (5 PM – 8 PM). Please pick a Sunday.`; return;
     }
-    const wins = isBatch ? C.BATCH.windows : (weekend ? C.WINDOWS.weekend : C.WINDOWS.weekday), len = C.SERVICES[svc].minutes;
+    const wins = isBatch ? C.BATCH.windows : (weekend ? C.WINDOWS.weekend : C.WINDOWS.weekday), len = S.minutes;
     const step = isBatch ? C.BATCH.step : C.SLOT_STEP_MIN;
     const busy = taken.filter(t => t.date === d).map(t => [toMin(t.time), toMin(t.time) + minutesOf(t.service), (svcByName(t.service) || {}).name]);
-    let open = 0;
+    // the student's own other package sessions also block their times
+    pickers.forEach((o, j) => { if (j !== idx && o.time && o.date.value === d) busy.push([toMin(o.time), toMin(o.time) + len, null, true]); });
+    let open = 0, stillOk = false;
     wins.forEach(([a, b]) => {
       for (let s = a; s + len <= b; s += step) {
         // several students may join the same batch: same-topic, same-time batch requests don't clash
-        const clash = busy.some(([x, y, name]) => s < y && x < s + len && !(isBatch && name === myName && x === s));
+        const hit = busy.find(([x, y, name]) => s < y && x < s + len && !(isBatch && name === myName && x === s));
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'slot'; btn.dataset.t = hhmm(s);
-        btn.setAttribute('role', 'radio'); btn.setAttribute('aria-checked', 'false');
+        btn.setAttribute('role', 'radio');
         btn.innerHTML = `${fmt12(s)} <span class="end">– ${fmt12(s + len)}</span>`;
-        if (clash) { btn.disabled = true; btn.title = 'Already requested'; } else open++;
+        if (hit) { btn.disabled = true; btn.title = hit[3] ? 'You picked this time for another session' : 'Already requested'; }
+        else open++;
+        const on = !hit && p.time === hhmm(s);
+        if (on) stillOk = true;
+        btn.classList.toggle('on', on); btn.setAttribute('aria-checked', String(on));
         box.appendChild(btn);
       }
     });
+    if (!stillOk) p.time = '';
     const label = isBatch ? 'Sunday night batch: 5 PM – 8 PM' : (weekend ? 'Weekend: 9 AM–1 PM & 5 PM–8 PM' : 'Weekday: 5 PM–8 PM');
     hint.textContent = `${longDate(d)} · ${label}${open ? '' : ' · No open times left, please try another date.'}`;
-    updateSummary();
   }
-  $('#slots').addEventListener('click', e => {
-    const b = e.target.closest('.slot'); if (!b || b.disabled) return;
-    $$('.slot').forEach(x => { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); });
-    b.classList.add('on'); b.setAttribute('aria-checked', 'true');
-    $('#time').value = b.dataset.t; $('#slots').classList.remove('invalid'); updateSummary();
-  });
-  dateIn.addEventListener('change', renderSlots);
+  function renderSlots() { pickers.forEach(renderPicker); updateSummary(); }
+
   function nextSunday() {
-    const n = parseYmd(dateIn.min);
+    const n = parseYmd(MIN_D);
     while (!C.BATCH.days.includes(n.getUTCDay())) n.setUTCDate(n.getUTCDate() + 1);
     return ymd(n);
   }
   function onServiceChange() {
     syncPickers();
-    const svc = service();
-    if (svc && C.SERVICES[svc].batch && (!dateIn.value || !C.BATCH.days.includes(parseYmd(dateIn.value).getUTCDay()))) dateIn.value = nextSunday();
+    const svc = service(), d0 = pickers[0].date;
+    if (svc && C.SERVICES[svc].batch && (!d0.value || !C.BATCH.days.includes(parseYmd(d0.value).getUTCDay()))) { d0.value = nextSunday(); pickers[0].time = ''; }
     $('#topicPick').classList.remove('invalid'); $('#formatPick').classList.remove('invalid');
     renderSlots();
   }
@@ -123,11 +160,15 @@
     onServiceChange();
   }));
 
+  const chosen = () => pickers.map(p => ({ date: p.date.value, time: p.time }));
   function updateSummary() {
-    const svc = service(), d = dateIn.value, t = $('#time').value, s = $('#summary');
-    if (!svc || !d || !t) { s.style.display = 'none'; return; }
+    const svc = service(), s = $('#summary'), c = chosen();
+    if (!svc || c.some(x => !x.date || !x.time)) { s.style.display = 'none'; return; }
     const S = C.SERVICES[svc];
-    s.innerHTML = `You're requesting <b>${S.name}</b> (${S.duration}) ${svc === 'combo' ? '· session 1 ' : ''}on <b>${longDate(d)}</b> at <b>${fmt12(toMin(t))} BST</b> · Fee <b>${S.fee} BDT</b>${S.oldFee ? ` <s>${S.oldFee}</s>` : ''}`;
+    const when = x => `<b>${longDate(x.date)}</b> at <b>${fmt12(toMin(x.time))} BST</b>`;
+    s.innerHTML = svc === 'combo'
+      ? `You're requesting the <b>${S.name}</b>:<br>${c.map((x, i) => `Session ${i + 1} · ${COMBO_SESSIONS[i]}: ${when(x)}`).join('<br>')}<br>Fee <b>${S.fee} BDT</b> <s>${S.oldFee}</s> for all 3 sessions`
+      : `You're requesting <b>${S.name}</b> (${S.duration}) on ${when(c[0])} · Fee <b>${S.fee} BDT</b>${S.oldFee ? ` <s>${S.oldFee}</s>` : ''}`;
     s.style.display = 'block';
   }
 
@@ -154,10 +195,16 @@
 
     if (!$('input[name=topic]:checked')) mark($('#topicPick'), 'Please choose a service: CV, SOP or the package.');
     else if (!service()) mark($('#formatPick'), 'Please choose Batch or Individual.');
-    if (!dateIn.value) mark(dateIn, 'Please choose an appointment date.');
-    else if (!$('#time').value) mark($('#slots'), 'Please choose an appointment time.');
+    const label = i => pickers.length > 1 ? ` for session ${i + 1} (${COMBO_SESSIONS[i]})` : '';
+    pickers.forEach((pk, i) => {
+      if (!pk.date.value) mark(pk.date, 'Please choose an appointment date' + label(i) + '.');
+      else if (!pk.time) mark(pk.slots, 'Please choose an appointment time' + label(i) + '.');
+    });
+    if (!first && pickers.length > 1) {
+      const c = chosen().map(x => x.date + ' ' + x.time);
+      if (c.some((x, i) => i && x <= c[i - 1])) mark(pickers[1].slots, 'Please choose the sessions in order: CV first, then SOP, then Professor email.');
+    }
     $$('input[required]:not([type=radio]):not([type=checkbox]):not([type=hidden]), select[required]', form).forEach(el => {
-      if (el.name === 'date') return;
       if (!el.value.trim() || !el.checkValidity()) mark(el, `Please check: ${el.closest('label').firstChild.textContent.trim()}`);
     });
     if (!$('input[name=academicStatus]:checked')) mark($('.chips'), 'Please choose your academic status.');
@@ -171,7 +218,8 @@
       name: fd.get('name').trim(), email: fd.get('email').trim(), whatsapp: fd.get('whatsapp').trim(),
       address: fd.get('address').trim(), university: fd.get('university').trim(), department: fd.get('department').trim(),
       academicStatus: fd.get('academicStatus'), studyYear: fd.get('studyYear'), occupation: fd.get('occupation'),
-      service: service(), addMore, date: dateIn.value, time: $('#time').value,
+      service: service(), addMore, date: pickers[0].date.value, time: pickers[0].time,
+      sessions: service() === 'combo' ? chosen() : undefined,
       website: fd.get('website') || ''
     };
 
@@ -200,7 +248,9 @@
     lastBooking = id;
     form.hidden = true; $('#success').hidden = false;
     $('#bid').textContent = '#' + id;
-    $('#successText').innerHTML = `${esc(S.name)} · ${p.service === 'combo' ? 'session 1 · ' : ''}${esc(longDate(p.date))} at ${fmt12(toMin(p.time))} BST. A copy was sent to <b>${esc(p.email)}</b>.`;
+    $('#successText').innerHTML = (p.sessions
+      ? `${esc(S.name)}:<br>${p.sessions.map((x, i) => `Session ${i + 1} · ${COMBO_SESSIONS[i]}: ${esc(longDate(x.date))} at ${fmt12(toMin(x.time))} BST`).join('<br>')}<br>`
+      : `${esc(S.name)} · ${esc(longDate(p.date))} at ${fmt12(toMin(p.time))} BST. `) + `A copy was sent to <b>${esc(p.email)}</b>.`;
     $('#payAmount').textContent = S.fee + ' BDT';
     openVerify(id, p.email, true);
     $('#success').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -284,9 +334,9 @@
   });
 
   $('#againBtn').addEventListener('click', () => {
-    form.reset(); syncPickers(); renderSlots(); form.hidden = false; $('#success').hidden = true; vf.hidden = true;
+    form.reset(); pickers = []; syncPickers(); renderSlots(); form.hidden = false; $('#success').hidden = true; vf.hidden = true;
     form.scrollIntoView({ behavior: 'smooth' });
   });
 
-  renderBank(); renderSlots(); loadTaken();
+  renderBank(); syncPickers(); renderSlots(); loadTaken();
 })();

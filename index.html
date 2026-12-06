@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=8">
+<link rel="stylesheet" href="assets/style.css?v=10">
 </head>
 <body>
 
@@ -32,23 +32,28 @@
 <section class="hero">
   <div class="wrap hero-in">
     <div class="hero-text">
-      <span class="pill">CV · SOP · Professor email · Bangla / English</span>
-      <h1>Your academic CV,<br><span class="hl">built live</span> with you.</h1>
-      <p class="lead">The same LaTeX CV I refined 500+ times and used for every application, now prepared for you on a live video call. You'll get a clean, machine- and human-readable CV for scholarships, higher study, and jobs. <b>New:</b> SOP sessions and a CV + SOP + Email package.</p>
+      <span class="pill">🔥 New 3-in-1 package · Save 1501 BDT</span>
+      <h1>CV + SOP + Email,<br><span class="hl">built live</span> with you.</h1>
+      <p class="lead">Three 1-on-1 video sessions that cover your whole application: an academic CV in the LaTeX template I refined 500+ times, a Statement of Purpose that fits your program, and the email you send to professors.</p>
+      <div class="hero-price"><s>4500</s> <b>2999</b> <span>BDT for all 3 sessions</span></div>
       <div class="hero-cta">
-        <a href="#book" class="btn">Book your consultation</a>
-        <a href="#pricing" class="btn btn-ghost">See pricing</a>
+        <a href="#book" class="btn" data-pick="combo">Book the package</a>
+        <a href="#pricing" class="btn btn-ghost">See single sessions</a>
       </div>
       <ul class="trust">
-        <li><b>1499</b><span>BDT per session</span></li>
-        <li><b>1–1.5h</b><span>live video call</span></li>
-        <li><b>LaTeX</b><span>Overleaf template</span></li>
+        <li><b>3 × 1h</b><span>live 1-on-1 sessions</span></li>
+        <li><b>You pick</b><span>3 dates &amp; times</span></li>
+        <li><b>1499</b><span>BDT single session</span></li>
       </ul>
     </div>
     <div class="hero-art">
-      <img class="cv-card" src="assets/cv-preview.png" alt="Preview of the LaTeX CV template">
+      <ol class="pkg-card">
+        <li><span>1</span><div><b>Academic CV</b><small>LaTeX / Overleaf template</small></div></li>
+        <li><span>2</span><div><b>Statement of Purpose</b><small>Story, goals &amp; program fit</small></div></li>
+        <li><span>3</span><div><b>Professor email</b><small>Get replies from supervisors</small></div></li>
+      </ol>
       <img class="me" src="assets/sajeeb.webp" alt="Sajeeb Kumar Ray">
-      <div class="badge">500+ edits · battle-tested</div>
+      <div class="badge">3-in-1 · 2999 BDT</div>
     </div>
   </div>
 </section>
@@ -115,7 +120,7 @@
           <li>Session 2: Statement of Purpose</li>
           <li>Session 3: Professor / supervisor email</li>
           <li>Everything 1-on-1, tailored to you</li>
-          <li>Sessions 2 &amp; 3 scheduled with you on WhatsApp</li>
+          <li>You choose 3 dates &amp; times when booking</li>
         </ul>
         <a href="#book" class="btn" data-pick="combo">Choose the package</a>
       </div>
@@ -180,18 +185,13 @@
           <label class="svc"><input type="radio" name="format" value="individual">
             <span><b>Individual Session</b><small>1 hour · <s>1999</s> 1499 BDT</small></span></label>
         </div>
-        <p class="small combo-note" id="comboNote" hidden>The package is 3 individual 1-hour sessions. Pick the time for <b>session 1 (CV)</b> below; we'll schedule the SOP and Email sessions with you on WhatsApp.</p>
+        <p class="small combo-note" id="comboNote" hidden>The package is 3 individual 1-hour sessions: CV, SOP and Professor email. You'll pick a date and time for each one below.</p>
       </fieldset>
 
       <fieldset>
         <legend><span class="num">2</span> Pick your preferred time <em>(BST, UTC+6)</em></legend>
-        <div class="row2">
-          <label>Appointment date <span class="req">*</span>
-            <input type="date" name="date" id="date" required></label>
-          <div class="hint" id="dayHint">Choose a service and date to see open times.</div>
-        </div>
-        <div id="slots" class="slots" role="radiogroup" aria-label="Available start times"></div>
-        <input type="hidden" name="time" id="time" required>
+        <p class="small combo-note" id="comboTimes" hidden>Choose a date and time for <b>each of the 3 sessions</b>, in order: CV first, then SOP, then Email.</p>
+        <div id="pickers"></div>
         <p class="legend-key"><i class="k open"></i> open <i class="k taken"></i> already requested</p>
       </fieldset>
 
@@ -307,7 +307,7 @@
     <details><summary>Is my slot confirmed right after I submit the form?</summary><p>No. Submitting sends us a request. Your slot is confirmed once we verify your payment, and our team messages you on WhatsApp.</p></details>
     <details><summary>Which time zone are the appointments in?</summary><p>All appointment times are Bangladesh Standard Time (UTC+6). If you are abroad, convert from BST when choosing.</p></details>
     <details><summary>What's the difference between Batch and Individual?</summary><p>Batch is a 1.5-hour small-group session on Sunday nights (5:00 PM or 6:30 PM BST) where several students work on their CV or SOP together. Individual is a 1-hour session, any day within booking hours, focused only on you and your goals.</p></details>
-    <details><summary>How does the CV + SOP + Email package work?</summary><p>You get three 1-hour individual sessions for 2999 BDT instead of 4500 BDT: one for your CV, one for your SOP, and one for the email you send to professors or supervisors. You book the first session on this site and pay once; we schedule the other two with you on WhatsApp.</p></details>
+    <details><summary>How does the CV + SOP + Email package work?</summary><p>You get three 1-hour individual sessions for 2999 BDT instead of 4500 BDT: one for your CV, one for your SOP, and one for the email you send to professors or supervisors. You pick a date and time for each of the three sessions when you book, and pay once.</p></details>
     <details><summary>How can I pay?</summary><p>By bKash (Send Money to 01785307680) or by bank transfer to our BRAC Bank account. After paying, upload a screenshot of the transfer with your Booking ID.</p></details>
     <details><summary>What should I prepare?</summary><p>For CV: your current CV (if any), academic results, publications, experience, achievements and a professional photo. Having a free Overleaf account helps. For SOP: the program or scholarship you're applying to and any draft you have.</p></details>
     <details><summary>How do I join the session?</summary><p>After confirmation, you'll receive a Google Meet link. Join from a laptop if possible so you can edit along.</p></details>
@@ -323,7 +323,7 @@
 </footer>
 
 <div class="toast" id="toast">Copied</div>
-<script src="assets/config.js?v=8"></script>
-<script src="assets/app.js?v=8"></script>
+<script src="assets/config.js?v=10"></script>
+<script src="assets/app.js?v=10"></script>
 </body>
 </html>
