@@ -19,10 +19,17 @@
   /* ---------- bank details with per-line copy ---------- */
   function renderBank() {
     const rows = C.BANK.filter(r => r.value && r.value.trim());
+    const bk = C.BKASH && C.BKASH.number;
+    const row = (label, value, cls = '') => `<div class="bank-row ${cls}"><div><small>${esc(label)}</small><b>${esc(value)}</b></div>
+        <button type="button" class="copy" data-copy="${esc(value)}" aria-label="Copy ${esc(label)}">Copy</button></div>`;
     $$('[data-bank]').forEach(box => {
-      if (!rows.length) { box.innerHTML = '<div class="bank-missing">Bank details will be shared on WhatsApp.</div>'; return; }
-      box.innerHTML = rows.map(r => `<div class="bank-row"><div><small>${esc(r.label)}</small><b>${esc(r.value)}</b></div>
-        <button type="button" class="copy" data-copy="${esc(r.value)}" aria-label="Copy ${esc(r.label)}">Copy</button></div>`).join('');
+      if (!rows.length && !bk) { box.innerHTML = '<div class="bank-missing">Payment details will be shared on WhatsApp.</div>'; return; }
+      let h = '';
+      if (bk) h += `<div class="pay-h"><span class="logo-bk">bKash</span> Option 1 · bKash (${esc(C.BKASH.type)})</div>`
+        + row('bKash number · ' + C.BKASH.type, bk, 'bkash');
+      if (rows.length) h += `<div class="pay-h"><span class="logo-bank">BANK</span> ${bk ? 'Option 2 · ' : ''}Bank transfer</div>`
+        + rows.map(r => row(r.label, r.value)).join('');
+      box.innerHTML = h;
     });
   }
   document.addEventListener('click', async e => {
@@ -42,29 +49,41 @@
   const maxD = bstNow(); maxD.setUTCDate(maxD.getUTCDate() + C.BOOK_AHEAD_DAYS);
   dateIn.min = ymd(tomorrow); dateIn.max = ymd(maxD);
 
-  function service() { const r = $('input[name=service]:checked'); return r ? r.value : null; }
-  function minutesOf(svcName) { const s = Object.values(C.SERVICES).find(x => x.name === svcName); return s ? s.minutes : 60; }
+  // topic (cv / sop / combo) + format (batch / individual) → service key
+  function service() {
+    const t = $('input[name=topic]:checked'), f = $('input[name=format]:checked');
+    if (!t) return null;
+    if (t.value === 'combo') return 'combo';
+    if (!f) return null;
+    return t.value === 'cv' ? f.value : (f.value === 'batch' ? 'sopBatch' : 'sopIndividual');
+  }
+  function svcByName(n) { return Object.values(C.SERVICES).find(x => x.name === n) || C.SERVICES[(C.LEGACY_NAMES || {})[n]] || null; }
+  function minutesOf(n) { const s = svcByName(n); return s ? s.minutes : 60; }
+  function syncPickers() {
+    const t = $('input[name=topic]:checked'), combo = t && t.value === 'combo';
+    $('#formatPick').hidden = !!combo; $('#comboNote').hidden = !combo;
+  }
 
   function renderSlots() {
     const box = $('#slots'), hint = $('#dayHint'), svc = service(), d = dateIn.value;
     $('#time').value = '';
     box.innerHTML = '';
-    if (!svc || !d) { hint.textContent = !svc ? 'Choose a service first.' : 'Choose a date to see open times.'; updateSummary(); return; }
+    if (!svc || !d) { hint.textContent = !svc ? ($('input[name=topic]:checked') ? 'Choose Batch or Individual first.' : 'Choose a service first.') : 'Choose a date to see open times.'; updateSummary(); return; }
     if (d < dateIn.min || d > dateIn.max) { hint.textContent = 'Please choose a date between tomorrow and the next ' + C.BOOK_AHEAD_DAYS + ' days.'; updateSummary(); return; }
     const dow = parseYmd(d).getUTCDay(), weekend = dow === 0 || dow === 6;
-    const isBatch = svc === 'batch';
+    const isBatch = C.SERVICES[svc].batch, myName = C.SERVICES[svc].name;
     if (isBatch && !C.BATCH.days.includes(dow)) {
       hint.textContent = `${longDate(d)} · Batch sessions run on Sunday nights only (5 PM – 8 PM). Please pick a Sunday.`;
       updateSummary(); return;
     }
     const wins = isBatch ? C.BATCH.windows : (weekend ? C.WINDOWS.weekend : C.WINDOWS.weekday), len = C.SERVICES[svc].minutes;
     const step = isBatch ? C.BATCH.step : C.SLOT_STEP_MIN;
-    const busy = taken.filter(t => t.date === d).map(t => [toMin(t.time), toMin(t.time) + minutesOf(t.service), t.service === C.SERVICES.batch.name]);
+    const busy = taken.filter(t => t.date === d).map(t => [toMin(t.time), toMin(t.time) + minutesOf(t.service), (svcByName(t.service) || {}).name]);
     let open = 0;
     wins.forEach(([a, b]) => {
       for (let s = a; s + len <= b; s += step) {
-        // several students may join the same batch: same-time batch requests don't clash
-        const clash = busy.some(([x, y, isBatch]) => s < y && x < s + len && !(svc === 'batch' && isBatch && x === s));
+        // several students may join the same batch: same-topic, same-time batch requests don't clash
+        const clash = busy.some(([x, y, name]) => s < y && x < s + len && !(isBatch && name === myName && x === s));
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'slot'; btn.dataset.t = hhmm(s);
         btn.setAttribute('role', 'radio'); btn.setAttribute('aria-checked', 'false');
@@ -89,19 +108,26 @@
     while (!C.BATCH.days.includes(n.getUTCDay())) n.setUTCDate(n.getUTCDate() + 1);
     return ymd(n);
   }
-  $$('input[name=service]').forEach(r => r.addEventListener('change', () => {
-    if (service() === 'batch' && (!dateIn.value || !C.BATCH.days.includes(parseYmd(dateIn.value).getUTCDay()))) dateIn.value = nextSunday();
+  function onServiceChange() {
+    syncPickers();
+    const svc = service();
+    if (svc && C.SERVICES[svc].batch && (!dateIn.value || !C.BATCH.days.includes(parseYmd(dateIn.value).getUTCDay()))) dateIn.value = nextSunday();
+    $('#topicPick').classList.remove('invalid'); $('#formatPick').classList.remove('invalid');
     renderSlots();
-  }));
+  }
+  $$('input[name=topic], input[name=format]').forEach(r => r.addEventListener('change', onServiceChange));
   $$('[data-pick]').forEach(a => a.addEventListener('click', () => {
-    const r = $(`input[name=service][value=${a.dataset.pick}]`); r.checked = true; r.dispatchEvent(new Event('change'));
+    const S = C.SERVICES[a.dataset.pick];
+    $(`input[name=topic][value=${S.topic}]`).checked = true;
+    if (S.topic !== 'combo') $(`input[name=format][value=${S.batch ? 'batch' : 'individual'}]`).checked = true;
+    onServiceChange();
   }));
 
   function updateSummary() {
     const svc = service(), d = dateIn.value, t = $('#time').value, s = $('#summary');
     if (!svc || !d || !t) { s.style.display = 'none'; return; }
     const S = C.SERVICES[svc];
-    s.innerHTML = `You're requesting <b>${S.name}</b> (${S.duration}) on <b>${longDate(d)}</b> at <b>${fmt12(toMin(t))} BST</b> · Fee <b>${S.fee} BDT</b>`;
+    s.innerHTML = `You're requesting <b>${S.name}</b> (${S.duration}) ${svc === 'combo' ? '· session 1 ' : ''}on <b>${longDate(d)}</b> at <b>${fmt12(toMin(t))} BST</b> · Fee <b>${S.fee} BDT</b>${S.oldFee ? ` <s>${S.oldFee}</s>` : ''}`;
     s.style.display = 'block';
   }
 
@@ -126,7 +152,8 @@
     let first = null;
     const mark = (el, msg) => { el.classList.add('invalid'); if (!first) { first = el; err.textContent = msg; } };
 
-    if (!service()) mark($('.svc-pick'), 'Please choose a service.');
+    if (!$('input[name=topic]:checked')) mark($('#topicPick'), 'Please choose a service: CV, SOP or the package.');
+    else if (!service()) mark($('#formatPick'), 'Please choose Batch or Individual.');
     if (!dateIn.value) mark(dateIn, 'Please choose an appointment date.');
     else if (!$('#time').value) mark($('#slots'), 'Please choose an appointment time.');
     $$('input[required]:not([type=radio]):not([type=checkbox]):not([type=hidden]), select[required]', form).forEach(el => {
@@ -157,6 +184,7 @@
         const r = await fetch(C.BOOKING_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
         res = await r.json();
       }
+      if (!res.ok && res.error === 'Unknown service.') throw new Error('Booking for this service opens very soon. Please message us on WhatsApp to book it now.');
       if (!res.ok) throw new Error(res.error || 'Something went wrong. Please try again.');
       showSuccess(res.bookingId, payload);
       loadTaken();
@@ -172,7 +200,7 @@
     lastBooking = id;
     form.hidden = true; $('#success').hidden = false;
     $('#bid').textContent = '#' + id;
-    $('#successText').innerHTML = `${esc(S.name)} · ${esc(longDate(p.date))} at ${fmt12(toMin(p.time))} BST. A copy was sent to <b>${esc(p.email)}</b>.`;
+    $('#successText').innerHTML = `${esc(S.name)} · ${p.service === 'combo' ? 'session 1 · ' : ''}${esc(longDate(p.date))} at ${fmt12(toMin(p.time))} BST. A copy was sent to <b>${esc(p.email)}</b>.`;
     $('#payAmount').textContent = S.fee + ' BDT';
     openVerify(id, p.email, true);
     $('#success').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -256,7 +284,7 @@
   });
 
   $('#againBtn').addEventListener('click', () => {
-    form.reset(); renderSlots(); form.hidden = false; $('#success').hidden = true; vf.hidden = true;
+    form.reset(); syncPickers(); renderSlots(); form.hidden = false; $('#success').hidden = true; vf.hidden = true;
     form.scrollIntoView({ behavior: 'smooth' });
   });
 

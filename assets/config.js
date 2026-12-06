@@ -3,6 +3,9 @@ window.SITE_CONFIG = {
   // Google Apps Script web-app URL (Deploy → Web app → copy the URL ending in /exec)
   BOOKING_ENDPOINT: 'https://script.google.com/macros/s/AKfycbxCxZkC7HEpHho0dny-kYbUyVl9HsOeoW3FNVStUkmqYrAsoi3uLv4tix7WfmbTmaQ/exec',
 
+  // bKash payment (shown first). Leave number empty to hide.
+  BKASH: { number: '01785307680', type: 'Send Money' },
+
   // Bank payment details — each line gets its own Copy button.
   BANK: [
     { label: 'Account Number', value: '1082098320001' },
@@ -13,10 +16,16 @@ window.SITE_CONFIG = {
     { label: 'SWIFT Code',     value: 'BRAKBDDH' }
   ],
 
+  // Topics: cv / sop (batch or individual) and the combo package (3 individual sessions).
   SERVICES: {
-    batch:      { name: 'Batch Session',      minutes: 90, fee: 1499, oldFee: null, duration: '1.5 hours' },
-    individual: { name: 'Individual Session', minutes: 60, fee: 1499, oldFee: 1999, duration: '1 hour' }
+    batch:         { name: 'CV Batch Session',         topic: 'cv',    batch: true,  minutes: 90, fee: 1499, oldFee: null, duration: '1.5 hours' },
+    individual:    { name: 'CV Individual Session',    topic: 'cv',    batch: false, minutes: 60, fee: 1499, oldFee: 1999, duration: '1 hour' },
+    sopBatch:      { name: 'SOP Batch Session',        topic: 'sop',   batch: true,  minutes: 90, fee: 1499, oldFee: null, duration: '1.5 hours' },
+    sopIndividual: { name: 'SOP Individual Session',   topic: 'sop',   batch: false, minutes: 60, fee: 1499, oldFee: 1999, duration: '1 hour' },
+    combo:         { name: 'CV + SOP + Email Package', topic: 'combo', batch: false, minutes: 60, fee: 2999, oldFee: 4500, duration: '3 sessions × 1 hour' }
   },
+  // Names used by earlier bookings, so they still block their time slots.
+  LEGACY_NAMES: { 'Batch Session': 'batch', 'Individual Session': 'individual' },
 
   // Booking windows (Bangladesh Standard Time, minutes from midnight)
   WINDOWS: {

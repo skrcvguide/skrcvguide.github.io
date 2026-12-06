@@ -28,9 +28,18 @@ const HEADERS = [
 
 // Prices are decided here, never trusted from the browser.
 const SERVICES = {
-  batch:      { name: 'Batch Session',      duration: '1.5 hours', minutes: 90, fee: 1499 },
-  individual: { name: 'Individual Session', duration: '1 hour',    minutes: 60, fee: 1499 }
+  batch:         { name: 'CV Batch Session',         batch: true,  duration: '1.5 hours',           minutes: 90, fee: 1499 },
+  individual:    { name: 'CV Individual Session',    batch: false, duration: '1 hour',              minutes: 60, fee: 1499 },
+  sopBatch:      { name: 'SOP Batch Session',        batch: true,  duration: '1.5 hours',           minutes: 90, fee: 1499 },
+  sopIndividual: { name: 'SOP Individual Session',   batch: false, duration: '1 hour',              minutes: 60, fee: 1499 },
+  combo:         { name: 'CV + SOP + Email Package', batch: false, duration: '3 sessions × 1 hour', minutes: 60, fee: 2999 }
 };
+// Names used by earlier bookings.
+const LEGACY_NAMES = { 'Batch Session': 'batch', 'Individual Session': 'individual' };
+function svcByName_(n) {
+  return Object.values(SERVICES).find(x => x.name === n) || SERVICES[LEGACY_NAMES[n]] || SERVICES.individual;
+}
+const BKASH_NUMBER = '01785307680';
 
 // Booking windows in Bangladesh Standard Time (UTC+6). 0 = Sunday … 6 = Saturday.
 const WINDOWS = {
@@ -97,7 +106,7 @@ function doPost(e) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return json_({ ok: false, error: 'Invalid email.' });
   const svc = SERVICES[d.service];
   if (!svc) return json_({ ok: false, error: 'Unknown service.' });
-  if (!validSlot_(d.date, d.time, svc.minutes, d.service === 'batch')) return json_({ ok: false, error: 'That time is outside booking hours.' });
+  if (!validSlot_(d.date, d.time, svc.minutes, svc.batch)) return json_({ ok: false, error: 'That time is outside booking hours.' });
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -111,9 +120,9 @@ function doPost(e) {
       const start = mins(d.time), end = start + svc.minutes;
       const clash = rows.some(r => {
         if (r[13] !== d.date || /cancel|reject/i.test(r[18]) || !/^\d{2}:\d{2}$/.test(r[14])) return false;
-        const other = Object.values(SERVICES).find(x => x.name === r[11]) || SERVICES.individual;
+        const other = svcByName_(r[11]);
         const s2 = mins(r[14]), e2 = s2 + other.minutes;
-        if (d.service === 'batch' && r[11] === SERVICES.batch.name && s2 === start) return false; // same batch, join it
+        if (svc.batch && other.name === svc.name && s2 === start) return false; // same batch, join it
         return start < e2 && s2 < end;
       });
       if (clash) return json_({ ok: false, error: 'Sorry, this slot was just requested by someone else. Please pick another time.' });
@@ -172,11 +181,12 @@ function receipt_(id, d, svc) {
     to: d.email,
     subject: `Booking request received — #${id} (SKR CV Guide)`,
     htmlBody: `<p>Hi ${esc_(d.name)},</p>
-      <p>Thanks! We received your request for a <b>${svc.name}</b> (${svc.duration}) on <b>${esc_(d.date)} at ${esc_(d.time)}</b> (Bangladesh time).</p>
+      <p>Thanks! We received your request for the <b>${svc.name}</b> (${svc.duration}) on <b>${esc_(d.date)} at ${esc_(d.time)}</b> (Bangladesh time).</p>
+      ${d.service === 'combo' ? '<p>This is the time for session 1 (CV). We will schedule the SOP and Email sessions with you on WhatsApp.</p>' : ''}
       <p>Your Booking ID is <b>#${id}</b>.</p>
       <p><b>Next steps:</b></p>
       <ol>
-        <li>Pay <b>${svc.fee} BDT</b> by bank transfer (bank details are on the website).</li>
+        <li>Pay <b>${svc.fee} BDT</b> by bKash (Send Money to <b>${BKASH_NUMBER}</b>) or by bank transfer (bank details are on the website).</li>
         <li>Upload a screenshot or receipt of the transfer and click <b>Request Payment Verification</b>:<br>
           <a href="${SITE_URL}#verify">${SITE_URL}#verify</a> (use Booking ID <b>${id}</b> and this email address).</li>
       </ol>
